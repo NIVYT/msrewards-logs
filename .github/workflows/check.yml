@@ -6,6 +6,8 @@ on:
     - cron: '*/5 * * * *'
   push:
     branches: [ main ]
+  pull_request:
+    branches: [ main ]
   workflow_dispatch:
     inputs:
       test_alert:
@@ -25,11 +27,17 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+          cache: 'pip'
 
       - name: Install Dependencies
         run: pip install -r requirements.txt
 
+      - name: Run Unit Tests
+        if: github.event_name == 'push' || github.event_name == 'pull_request'
+        run: python -m unittest discover -s tests -v
+
       - name: Restore Restock State
+        if: github.event_name != 'pull_request'
         uses: actions/cache@v4
         with:
           path: state.json
@@ -38,8 +46,11 @@ jobs:
             restock-state-
 
       - name: Run Restock Check
+        if: github.event_name != 'pull_request'
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          WATCHLIST_EXTRA: ${{ vars.WATCHLIST_EXTRA }}
+          DIRECT_SKU_URLS_EXTRA: ${{ vars.DIRECT_SKU_URLS_EXTRA }}
         run: |
           if [ "${{ inputs.test_alert }}" = "true" ]; then
             python sentinel.py --test
